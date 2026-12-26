@@ -1,1 +1,19 @@
-{"name":"زاد المسلم","short_name":"زاد المسلم","lang":"ar","dir":"rtl","start_url":"./","display":"standalone","background_color":"#f3f7f4","theme_color":"#145b49","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{
+  "name": "الأذكار",
+  "short_name": "الأذكار",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f5ed",
+  "theme_color": "#124b3b",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
