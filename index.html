@@ -29,7 +29,7 @@ async function dbGet(k){let d=await dbOpen();return new Promise((res,rej)=>{let 
 async function dbSet(k,v){let d=await dbOpen();return new Promise((res,rej)=>{let t=d.transaction(STORE,'readwrite');t.objectStore(STORE).put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
 let quranData=null;
 async function downloadQuran(){if(!navigator.onLine){toast('اتصل بالإنترنت أولًا لتنزيل القرآن');return}try{$('qstatus').textContent='جاري تنزيل القرآن الكريم...';$('qprogress').style.width='30%';let r=await fetch('https://api.alquran.cloud/v1/quran/quran-uthmani');if(!r.ok)throw Error('تعذر الاتصال بالمصدر');let j=await r.json();if(j.code!==200||!j.data?.surahs||j.data.surahs.length!==114)throw Error('لم يكتمل تنزيل النص');let total=j.data.surahs.reduce((n,s)=>n+s.ayahs.length,0);if(total!==6236)throw Error('عدد الآيات غير مطابق للتحقق المتوقع');await dbSet('full',j.data);quranData=j.data;$('qprogress').style.width='100%';$('qstatus').textContent='تم حفظ القرآن كاملًا: 114 سورة و6236 آية. يمكنك القراءة دون إنترنت على هذا الجهاز.';fillSurahSelect();toast('تم حفظ القرآن على جهازك بنجاح')}catch(e){$('qstatus').textContent='لم يكتمل التنزيل: '+e.message;toast('تعذر التنزيل. حاول مرة أخرى عند توفر الإنترنت')}}
-async function initQuran(){try{quranData=await dbGet('full');if(quranData){$('qstatus').textContent='القرآن محفوظ على هذا الجهاز: 114 سورة و6236 آية.';$('qprogress').style.width='100\%';fillSurahSelect()}else{$('qstatus').textContent='لم يتم تنزيل القرآن بعد.';if(navigator.onLine)fillSurahSelect()}}catch(e){}}
+async function initQuran(){try{quranData=await dbGet('full');if(quranData){$('qstatus').textContent='القرآن محفوظ على هذا الجهاز: 114 سورة و6236 آية.';$('qprogress').style.width='100%';fillSurahSelect()}else{$('qstatus').textContent='لم يتم تنزيل القرآن بعد.';if(navigator.onLine)fillSurahSelect()}}catch(e){}}
 function fillSurahSelect(){if(!quranData)return;let s=$('surahSelect');s.innerHTML='';quranData.surahs.forEach((x,i)=>{let o=document.createElement('option');o.value=i;o.textContent=(i+1)+'. '+x.name;s.appendChild(o)});$('quranMsg').textContent='اختر سورة للقراءة.'}
 async function loadSurah(){if(!quranData)quranData=await dbGet('full');if(!quranData){$('quranMsg').textContent='نزّل القرآن أولًا من الصفحة الرئيسية.';return}let s=quranData.surahs[Number($('surahSelect').value)];$('surahText').innerHTML='<h2 style="text-align:center">'+s.name+'</h2>'+s.ayahs.map(a=>'<div class="ayah">'+escapeHtml(a.text)+' <small>۞ '+a.numberInSurah+'</small></div>').join('')}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -97,4 +97,13 @@ wake:[
 wudu:[
 ['بِسْمِ اللَّهِ.','قبل الوضوء','ورد في أحاديث التسمية عند الوضوء.'],
 ['أَشْهَدُ أَنْ لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، وَأَشْهَدُ أَنَّ مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ.','مرة واحدة بعد الوضوء','صحيح مسلم.'],
-['اللَّهُمَّ اجْعَلْنِي مِنَ التَّوَّابِينَ وَاجْعَلْنِي مِنَ الْمُتَطَهِّرِينَ.','مرة واحدة بعد الوضوء','سنن الترمذي.
+['اللَّهُمَّ اجْعَلْنِي مِنَ التَّوَّابِينَ وَاجْعَلْنِي مِنَ الْمُتَطَهِّرِينَ.','مرة واحدة بعد الوضوء','سنن الترمذي.']
+],
+home:[
+['بِسْمِ اللَّهِ، تَوَكَّلْتُ عَلَى اللَّهِ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ.','مرة واحدة عند الخروج','سنن أبي داود والترمذي.'],
+['اللَّهُمَّ إِنِّي أَعُوذُ بِكَ أَنْ أَضِلَّ أَوْ أُضَلَّ، أَوْ أَزِلَّ أَوْ أُزَلَّ، أَوْ أَظْلِمَ أَوْ أُظْلَمَ، أَوْ أَجْهَلَ أَوْ يُجْهَلَ عَلَيَّ.','عند الخروج من المنزل','سنن أبي داود.'],
+['بِسْمِ اللَّهِ وَلَجْنَا، وَبِسْمِ اللَّهِ خَرَجْنَا، وَعَلَى اللَّهِ رَبِّنَا تَوَكَّلْنَا، ثُمَّ لِيُسَلِّمْ عَلَى أَهْلِهِ.','عند دخول المنزل','سنن أبي داود.']
+],
+mosque:[
+['اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ.','مرة واحدة عند الدخول','صحيح مسلم.'],
+['اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ.
