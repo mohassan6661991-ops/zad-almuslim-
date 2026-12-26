@@ -29,7 +29,7 @@ input,select{font:inherit;border:1px solid #dce6df;border-radius:11px;padding:10
 <div class="card"><div class="eyebrow">أهلاً بك في زاد المسلم</div><h2>اجعل يومك عامراً بذكر الله</h2><p>اقرأ القرآن، وحافظ على صلاتك، واجعل لك ورداً من الذكر والدعاء. نسأل الله القبول والإخلاص.</p><div class="actions"><button onclick="showTab('quran')">اقرأ القرآن</button><button class="secondary" onclick="showTab('azkar')">الأذكار اليومية</button></div></div>
 <div class="card"><div class="eyebrow">ذكر اليوم</div><div class="zikr">سُبْحَانَ اللَّهِ وَبِحَمْدِهِ</div><div class="count">مائة مرة في اليوم</div></div>
 <div class="card"><div class="eyebrow">مواقيت الصلاة</div><div id="homePrayer" class="muted">حمّل مواقيت الصلاة من قسم الصلاة.</div></div>
-<div class="note">المحتوى القرآني ومواقيت الصلاة يتم جلبهما من خدمات إسلامية عبر الإنترنت؛ يلزم الاتصال بالإنترنت لتحديثهما أول مرة.</div>
+<div class="note">المحتوى القرآني ومواقيت الصلاة يتم حفظهما تلقائياً على جهازك بعد أول تحميل بالإنترنت للعمل بدون نت.</div>
 </section>
 <section id="quran" class="panel">
 <div class="card"><div class="eyebrow">القرآن الكريم</div><h2>سور القرآن الكريم</h2><p class="muted">النص بالرسم العثماني. اختر السورة لعرض آياتها.</p>
@@ -48,6 +48,90 @@ input,select{font:inherit;border:1px solid #dce6df;border-radius:11px;padding:10
 </div></section>
 </main><div class="footer">زاد المسلم • اللهم اجعله عملاً خالصاً لوجهك</div>
 </div>
+
+<script>
+(function () {
+  const DB_NAME = 'zad_muslim_quran_db';
+  const STORE = 'responses';
+  const API_MATCH = /(quran|surah|ayah|alquran|api\.alquran\.cloud|aladhan|everyayah|mp3quran|quranenc)/i;
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) return reject(new Error('no indexedDB'));
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) {
+          db.createObjectStore(STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function saveText(key, text) {
+    try {
+      localStorage.setItem('zad_cache:' + key, text);
+    } catch (_) {}
+    try {
+      const db = await openDB();
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(text, key);
+    } catch (_) {}
+  }
+
+  async function getText(key) {
+    try {
+      const db = await openDB();
+      const val = await new Promise((resolve) => {
+        const tx = db.transaction(STORE, 'readonly');
+        const req = tx.objectStore(STORE).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+      if (val !== null) return val;
+    } catch (_) {}
+    try {
+      return localStorage.getItem('zad_cache:' + key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  if (window.fetch) {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async function (input, init) {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      const isTarget = API_MATCH.test(url);
+      const cacheKey = 'fetch:' + url;
+
+      try {
+        const res = await origFetch(input, init);
+        if (isTarget && res && res.ok) {
+          const clone = res.clone();
+          clone.text().then((txt) => saveText(cacheKey, txt));
+        }
+        return res;
+      } catch (err) {
+        if (isTarget) {
+          const cached = await getText(cacheKey);
+          if (cached !== null) {
+            return new Response(cached, {
+              status: 200,
+              headers: { 'Content-Type': 'application/json; charset=utf-8' }
+            });
+          }
+        }
+        throw err;
+      }
+    };
+  }
+
+  window.ZadQuranOffline = { saveText, getText };
+})();
+</script>
+
 <script>
 const azkar = [
   [ 'أصبحنا وأصبح الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير.', 'مرة واحدة' ],
@@ -76,115 +160,101 @@ const azkar = [
   [ 'اللهم صل وسلم وبارك على نبينا محمد وعلى آله وصحبه أجمعين.', 'عشر مرات' ]
 ];
 
-
 function renderAzkar(){document.getElementById('azkarList').innerHTML=azkar.map((z,i)=>`<div class="listitem"><div class="zikr">${z[0]}</div><div class="count">${z[1]}</div><div class="actions"><button class="secondary" onclick="this.textContent='تم ✓';this.disabled=true">تم</button></div></div>`).join('')}
 function showTab(id){document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 let count=Number(localStorage.getItem('zad-count')||0);function draw(){document.getElementById('counter').textContent=count}function increment(){count++;localStorage.setItem('zad-count',count);draw()}function resetCounter(){count=0;localStorage.setItem('zad-count',count);draw()}
+
 let surahs=[];
-async function loadSurahs(){const box=document.getElementById('surahList');try{let r=await fetch('https://api.alquran.cloud/v1/meta');let j=await r.json();if(j.code!==200)throw Error();surahs=j.data.surahs.references;renderSurahs()}catch(e){box.innerHTML='<p class="muted">تعذر تحميل الفهرس. تأكد من اتصال الإنترنت ثم أعد تحميل الصفحة.</p>'}}
+async function loadSurahs(){
+  const box=document.getElementById('surahList');
+  const url='https://api.alquran.cloud/v1/meta';
+  try{
+    let r=await fetch(url);
+    let j=await r.json();
+    if(j.code!==200)throw Error();
+    surahs=j.data.surahs.references;
+    renderSurahs();
+  }catch(e){
+    const cached=await window.ZadQuranOffline.getText('fetch:'+url);
+    if(cached){
+      try{
+        const j=JSON.parse(cached);
+        if(j && j.code===200){surahs=j.data.surahs.references;renderSurahs();return;}
+      }catch(_){}
+    }
+    box.innerHTML='<p class="muted">تعذر تحميل الفهرس. افتح التطبيق بالإنترنت مرة واحدة لحفظه.</p>';
+  }
+}
+
 function renderSurahs(){const q=document.getElementById('surahSearch').value.trim();const box=document.getElementById('surahList');box.innerHTML=surahs.filter(s=>s.name.includes(q)||String(s.number).includes(q)).map(s=>`<div class="surahrow"><div><strong>${s.number}. ${s.name}</strong><div class="small">${s.englishName} • ${s.numberOfAyahs} آية</div></div><button onclick="openSurah(${s.number})">قراءة</button></div>`).join('')}
 document.getElementById('surahSearch').addEventListener('input',renderSurahs);
-async function openSurah(n){const list=document.getElementById('surahList'),view=document.getElementById('surahView'),title=document.getElementById('surahTitle'),ayahs=document.getElementById('ayahs');list.hidden=true;view.hidden=false;title.textContent='جارٍ تحميل السورة...';ayahs.innerHTML='';try{const r=await fetch(`https://api.alquran.cloud/v1/surah/${n}/quran-uthmani`),j=await r.json();if(j.code!==200)throw Error();title.textContent=j.data.name;ayahs.innerHTML=j.data.ayahs.map(a=>`<span class="ayah">${a.text} <span class="small">﴿${a.numberInSurah}﴾</span></span>`).join(' ');window.scrollTo(0,0)}catch(e){title.textContent='تعذر تحميل السورة';ayahs.textContent='تحقق من الإنترنت وحاول مرة أخرى.'}}
+
+async function openSurah(n){
+  const list=document.getElementById('surahList'),view=document.getElementById('surahView'),title=document.getElementById('surahTitle'),ayahs=document.getElementById('ayahs');
+  list.hidden=true;view.hidden=false;title.textContent='جارٍ تحميل السورة...';ayahs.innerHTML='';
+  const url=`https://api.alquran.cloud/v1/surah/${n}/quran-uthmani`;
+  try{
+    const r=await fetch(url),j=await r.json();
+    if(j.code!==200)throw Error();
+    title.textContent=j.data.name;
+    ayahs.innerHTML=j.data.ayahs.map(a=>`<span class="ayah">${a.text} <span class="small">﴿${a.numberInSurah}﴾</span></span>`).join(' ');
+    window.scrollTo(0,0);
+  }catch(e){
+    const cached=await window.ZadQuranOffline.getText('fetch:'+url);
+    if(cached){
+      try{
+        const j=JSON.parse(cached);
+        if(j && j.code===200){
+          title.textContent=j.data.name+' (محفوظة بدون نت)';
+          ayahs.innerHTML=j.data.ayahs.map(a=>`<span class="ayah">${a.text} <span class="small">﴿${a.numberInSurah}﴾</span></span>`).join(' ');
+          window.scrollTo(0,0);
+          return;
+        }
+      }catch(_){}
+    }
+    title.textContent='تعذر تحميل السورة';
+    ayahs.textContent='هذه السورة لم تُحفظ بعد؛ افتحها مرة واحدة بالإنترنت لتعمل بدون نت.';
+  }
+}
 function closeSurah(){document.getElementById('surahList').hidden=false;document.getElementById('surahView').hidden=true}
-async function loadPrayer(){const city=document.getElementById('city').value.trim();const status=document.getElementById('prayerStatus');if(!city){status.textContent='اكتب اسم المدينة أولاً.';return}status.textContent='جارٍ جلب المواقيت...';try{const d=new Date(),date=`${d.getDate()}-${d.getMonth()+1}-${d.getFullYear()}`;const r=await fetch(`https://api.aladhan.com/v1/timingsByCity/${date}?city=${encodeURIComponent(city)}&country=Egypt&method=5`),j=await r.json();if(j.code!==200)throw Error();const t=j.data.timings;document.getElementById('prayerDate').textContent=`${j.data.date.hijri.weekday.ar} ${j.data.date.hijri.day} ${j.data.date.hijri.month.ar} ${j.data.date.hijri.year} هـ • ${city}`;const names=[['الفجر',t.Fajr],['الشروق',t.Sunrise],['الظهر',t.Dhuhr],['العصر',t.Asr],['المغرب',t.Maghrib],['العشاء',t.Isha]];document.getElementById('prayerTimes').innerHTML=names.map(x=>`<div class="prayer">${x[0]}<b>${x[1]}</b></div>`).join('');document.getElementById('homePrayer').textContent=`مواقيت الصلاة لمدينة ${city}: الفجر ${t.Fajr} • الظهر ${t.Dhuhr} • العصر ${t.Asr} • المغرب ${t.Maghrib} • العشاء ${t.Isha}`;status.textContent='تم تحديث المواقيت. يرجى مراعاة طريقة الحساب المعتمدة في منطقتك.'}catch(e){status.textContent='لم نتمكن من جلب المواقيت. تحقق من اسم المدينة والإنترنت.'}}
+
+async function loadPrayer(){
+  const city=document.getElementById('city').value.trim();
+  const status=document.getElementById('prayerStatus');
+  if(!city){status.textContent='اكتب اسم المدينة أولاً.';return}
+  status.textContent='جارٍ جلب المواقيت...';
+  const d=new Date(),date=`${d.getDate()}-${d.getMonth()+1}-${d.getFullYear()}`;
+  const url=`https://api.aladhan.com/v1/timingsByCity/${date}?city=${encodeURIComponent(city)}&country=Egypt&method=5`;
+  try{
+    const r=await fetch(url),j=await r.json();
+    if(j.code!==200)throw Error();
+    const t=j.data.timings;
+    document.getElementById('prayerDate').textContent=`${j.data.date.hijri.weekday.ar} ${j.data.date.hijri.day} ${j.data.date.hijri.month.ar} ${j.data.date.hijri.year} هـ • ${city}`;
+    const names=[['الفجر',t.Fajr],['الشروق',t.Sunrise],['الظهر',t.Dhuhr],['العصر',t.Asr],['المغرب',t.Maghrib],['العشاء',t.Isha]];
+    document.getElementById('prayerTimes').innerHTML=names.map(x=>`<div class="prayer">${x[0]}<b>${x[1]}</b></div>`).join('');
+    document.getElementById('homePrayer').textContent=`مواقيت الصلاة لمدينة ${city}: الفجر ${t.Fajr} • الظهر ${t.Dhuhr} • العصر ${t.Asr} • المغرب ${t.Maghrib} • العشاء ${t.Isha}`;
+    status.textContent='تم تحديث المواقيت. يرجى مراعاة طريقة الحساب المعتمدة في منطقتك.';
+  }catch(e){
+    const cached=await window.ZadQuranOffline.getText('fetch:'+url);
+    if(cached){
+      try{
+        const j=JSON.parse(cached);
+        if(j && j.code===200){
+          const t=j.data.timings;
+          document.getElementById('prayerDate').textContent=`${j.data.date.hijri.weekday.ar} ${j.data.date.hijri.day} ${j.data.date.hijri.month.ar} ${j.data.date.hijri.year} هـ • ${city}`;
+          const names=[['الفجر',t.Fajr],['الشروق',t.Sunrise],['الظهر',t.Dhuhr],['العصر',t.Asr],['المغرب',t.Maghrib],['العشاء',t.Isha]];
+          document.getElementById('prayerTimes').innerHTML=names.map(x=>`<div class="prayer">${x[0]}<b>${x[1]}</b></div>`).join('');
+          status.textContent='عرض المواقيت المحفوظة بدون نت.';
+          return;
+        }
+      }catch(_){}
+    }
+    status.textContent='لم نتمكن من جلب المواقيت. تحقق من اسم المدينة والإنترنت.';
+  }
+}
+
 renderAzkar();draw();loadSurahs();loadPrayer();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
 </body></html>
-<script>
-(function () {
-  const DB_NAME = 'zad_muslim_quran_db';
-  const STORE = 'responses';
-  const API_MATCH = /(quran|surah|ayah|alquran|api\.alquran\.cloud|everyayah|mp3quran|quranenc)/i;
-
-  function openDB() {
-    return new Promise((resolve, reject) => {
-      if (!('indexedDB' in window)) return reject(new Error('no indexedDB'));
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE)) {
-          db.createObjectStore(STORE);
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  }
-
-  async function saveText(key, text) {
-    try {
-      const db = await openDB();
-      const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put(text, key);
-    } catch (_) {}
-  }
-
-  async function getText(key) {
-    try {
-      const db = await openDB();
-      return await new Promise((resolve) => {
-        const tx = db.transaction(STORE, 'readonly');
-        const req = tx.objectStore(STORE).get(key);
-        req.onsuccess = () => resolve(req.result || null);
-        req.onerror = () => resolve(null);
-      });
-    } catch (_) {
-      return null;
-    }
-  }
-
-  // 1) اعتراض طلبات fetch الخاصة بالقرآن وحفظها/استرجاعها أوفلاين
-  if (window.fetch) {
-    const origFetch = window.fetch.bind(window);
-    window.fetch = async function (input, init) {
-      const url = typeof input === 'string' ? input : (input && input.url) || '';
-      const isQuran = API_MATCH.test(url);
-
-      try {
-        const res = await origFetch(input, init);
-        if (isQuran && res && res.ok) {
-          const clone = res.clone();
-          clone.text().then((txt) => saveText('fetch:' + url, txt));
-        }
-        return res;
-      } catch (err) {
-        if (isQuran) {
-          const cached = await getText('fetch:' + url);
-          if (cached !== null) {
-            return new Response(cached, {
-              status: 200,
-              headers: { 'Content-Type': 'application/json; charset=utf-8' }
-            });
-          }
-        }
-        throw err;
-      }
-    };
-  }
-
-  // 2) دعم طلبات XMLHttpRequest إذا كان التطبيق يستخدمها
-  const OrigXHR = window.XMLHttpRequest;
-  if (OrigXHR) {
-    window.XMLHttpRequest = function () {
-      const xhr = new OrigXHR();
-      let reqUrl = '';
-      const origOpen = xhr.open;
-      xhr.open = function (method, url) {
-        reqUrl = String(url || '');
-        return origOpen.apply(this, arguments);
-      };
-      xhr.addEventListener('load', function () {
-        if (API_MATCH.test(reqUrl) && xhr.status >= 200 && xhr.status < 300) {
-          saveText('xhr:' + reqUrl, xhr.responseText);
-        }
-      });
-      return xhr;
-    };
-  }
-
-  // 3) دالة مساعدة تقدر تستدعيها يدوياً لو عندك نص جاهز
-  window.ZadQuranOffline = { saveText, getText };
-})();
-</script>
